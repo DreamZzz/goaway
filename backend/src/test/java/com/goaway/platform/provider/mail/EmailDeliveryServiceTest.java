@@ -41,7 +41,7 @@ class EmailDeliveryServiceTest {
                 null,
                 "",
                 "",
-                "What To Eat",
+                "goaway",
                 "",
                 "",
                 600
@@ -66,9 +66,9 @@ class EmailDeliveryServiceTest {
                 javaMailSender,
                 "smtp.example.com",
                 "noreply@example.com",
-                "What To Eat",
+                "goaway",
                 "",
-                "今天吃点啥 密码找回验证码",
+                "goaway 密码找回验证码",
                 600
         );
 
@@ -90,9 +90,9 @@ class EmailDeliveryServiceTest {
                 javaMailSender,
                 "smtp.example.com",
                 "noreply@example.com",
-                "What To Eat",
+                "goaway",
                 "support@example.com",
-                "今天吃点啥 密码找回验证码",
+                "goaway 密码找回验证码",
                 600
         );
 
@@ -102,15 +102,15 @@ class EmailDeliveryServiceTest {
         verify(javaMailSender).send(messageCaptor.capture());
         MimeMessage sentMessage = messageCaptor.getValue();
 
-        assertEquals("今天吃点啥 密码找回验证码", sentMessage.getSubject());
+        assertEquals("goaway 密码找回验证码", sentMessage.getSubject());
         InternetAddress fromAddress = (InternetAddress) sentMessage.getFrom()[0];
         assertEquals("user@example.com", sentMessage.getAllRecipients()[0].toString());
         assertEquals("support@example.com", sentMessage.getReplyTo()[0].toString());
         assertEquals("noreply@example.com", fromAddress.getAddress());
-        assertEquals("What To Eat", fromAddress.getPersonal());
+        assertEquals("goaway", fromAddress.getPersonal());
 
         String body = (String) sentMessage.getContent();
-        assertTrue(body.contains("What To Eat 密码重置验证码"));
+        assertTrue(body.contains("goaway 密码重置验证码"));
         assertTrue(body.contains("验证码：123456"));
         assertTrue(body.contains("有效期：10 分钟"));
         assertTrue(body.contains("如果不是你本人发起，请直接忽略本邮件"));
@@ -126,9 +126,9 @@ class EmailDeliveryServiceTest {
                 javaMailSender,
                 "smtp.example.com",
                 "noreply@example.com",
-                "What To Eat",
+                "goaway",
                 "",
-                "今天吃点啥 密码找回验证码",
+                "goaway 密码找回验证码",
                 600
         );
 
@@ -161,7 +161,7 @@ class EmailDeliveryServiceTest {
         ArgumentCaptor<MimeMessage> messageCaptor = ArgumentCaptor.forClass(MimeMessage.class);
         verify(javaMailSender).send(messageCaptor.capture());
         String body = (String) messageCaptor.getValue().getContent();
-        assertTrue(body.contains("What To Eat 密码重置验证码"));
+        assertTrue(body.contains("goaway 密码重置验证码"));
         assertTrue(body.contains("有效期：2 小时"));
     }
 }

@@ -125,8 +125,8 @@ const RegisterScreen = ({ navigation, route }) => {
                 />
               </View>
               <View style={styles.brandCopy}>
-                <Text style={styles.brandLabel}>今天吃点啥？</Text>
-                <Text style={styles.brandHint}>保存菜谱灵感、收藏和个人偏好</Text>
+                <Text style={styles.brandLabel}>goaway</Text>
+                <Text style={styles.brandHint}>记录你的上班倒计时与摸鱼时长</Text>
               </View>
             </View>
           </View>

@@ -194,8 +194,8 @@ const LoginScreen = ({ navigation, route }) => {
                   />
                 </View>
                 <View style={styles.brandCopy}>
-                  <Text style={styles.brandLabel}>今天吃点啥？</Text>
-                  <Text style={styles.brandHint}>继续你的菜单灵感、收藏和完整菜谱</Text>
+                  <Text style={styles.brandLabel}>goaway</Text>
+                  <Text style={styles.brandHint}>继续你的打卡与摸鱼记录</Text>
                 </View>
               </View>
             </View>

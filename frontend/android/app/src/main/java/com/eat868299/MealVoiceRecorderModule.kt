@@ -97,7 +97,7 @@ class MealVoiceRecorderModule(reactContext: ReactApplicationContext) :
         }
 
         val pcm = ByteArrayOutputStream()
-        val wavFile = File(ctx.cacheDir, "what-to-eat-${UUID.randomUUID()}.wav")
+        val wavFile = File(ctx.cacheDir, "goaway-${UUID.randomUUID()}.wav")
 
         audioRecord = record
         recordingFile = wavFile

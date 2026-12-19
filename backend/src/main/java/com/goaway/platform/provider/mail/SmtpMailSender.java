@@ -18,8 +18,8 @@ import java.util.concurrent.TimeUnit;
 @Component
 @ConditionalOnProperty(name = "app.auth.password-reset.provider", havingValue = "mail")
 public class SmtpMailSender implements MailSender {
-    private static final String DEFAULT_BRAND_NAME = "What To Eat";
-    private static final String DEFAULT_RESET_SUBJECT = "今天吃点啥 密码找回验证码";
+    private static final String DEFAULT_BRAND_NAME = "goaway";
+    private static final String DEFAULT_RESET_SUBJECT = "goaway 密码找回验证码";
 
     @Nullable
     private final JavaMailSender javaMailSender;
@@ -34,7 +34,7 @@ public class SmtpMailSender implements MailSender {
             @Nullable JavaMailSender javaMailSender,
             @Value("${spring.mail.host:}") String mailHost,
             @Value("${app.mail.from-address:}") String fromAddress,
-            @Value("${app.mail.from-name:What To Eat}") String fromName,
+            @Value("${app.mail.from-name:goaway}") String fromName,
             @Value("${app.mail.reply-to:}") String replyToAddress,
             @Value("${app.auth.password-reset.email-subject:}") String resetSubject,
             @Value("${app.auth.verification-code-ttl-seconds:600}") long verificationCodeTtlSeconds) {
@@ -105,7 +105,7 @@ public class SmtpMailSender implements MailSender {
                 helper.setReplyTo(replyToAddress);
             }
             helper.setTo(email);
-            helper.setSubject("今天吃点啥 邮箱更换验证码");
+            helper.setSubject("goaway 邮箱更换验证码");
             helper.setText(buildEmailChangeBody(code), false);
             javaMailSender.send(message);
         } catch (MailException | MessagingException | UnsupportedEncodingException exception) {
