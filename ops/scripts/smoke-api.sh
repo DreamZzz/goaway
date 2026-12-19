@@ -62,7 +62,7 @@ json_get() {
 const fs = require("fs");
 const path = process.argv[1];
 const input = fs.readFileSync(0, "utf8");
-const segments = path.split(".");
+const segments = path.split(".").filter(Boolean);
 try {
   let value = JSON.parse(input);
   for (const segment of segments) {
