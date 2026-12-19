@@ -23,13 +23,15 @@ goaway/
 ├── backend/                 # Spring Boot 3 API（Java 17）
 │   ├── src/main/java/com/goaway/
 │   │   ├── platform/        # config / security / llm / provider
-│   │   ├── contexts/        # account / media / analytics（+ 规划：checkin/fishing/weekly/mood/leaderboard）
+│   │   ├── contexts/        # account/media/analytics/workprofile/checkin/fishing/weekly/mood/
+│   │   │                    # leaderboard/activity/admin/roleplay/push/taunt
 │   │   └── shared/          # 通用响应 DTO
 │   ├── DEPLOY_ECS.md        # 阿里云 ECS 生产部署指南
 │   └── start.sh             # 本地 / 生产启动入口（加载 .env.local）
 ├── frontend/                # React Native 0.84 App（iOS 为主）
 │   ├── src/app/             # 导航 / Auth Context / runtime 配置
-│   ├── src/features/        # home / auth / profile / media（+ 规划业务 feature）
+│   ├── src/features/        # home/auth/profile/media + checkin/fishing/weekly/mood/leaderboard/
+│   │                        # badges/activity/push/reminders/roleplay/onboarding
 │   └── src/shared/          # axios(JWT) / 契约模型 / analytics / 主题
 ├── contracts/               # model-sync.config.json（DTO→前端模型）
 ├── ops/                     # ECS / Nginx / systemd / smoke 脚本
@@ -69,6 +71,7 @@ npm run lint
 ## 当前进度
 
 - ✅ **Phase 0**：脚手架派生、根包 `com.goaway`、裁剪业务上下文、account/媒体/安全链路跑通、前端裁剪与导航重建。
-- ⏳ **Phase 1**：打卡 + 摸鱼 + 匿名排行榜（首个完整闭环）。
-- ⏳ **Phase 2**：AI 周报（LLM + SSE）。
-- ⏳ **Phase 3**：情绪价值（树洞 + 内容审核）+ 推送提醒（喝水/久坐/下班）。
+- ✅ **Phase 1**：打卡 + 摸鱼 + 活动事件 + 匿名排行榜 + 勋章规则引擎。
+- ✅ **Phase 2**：AI 周报（LLM + SSE）。
+- ✅ **Phase 3**：情绪价值（毒鸡汤/树洞 + AI 对线 IM）+ APNs 推送提醒 + 毒舌主动推送 + 运营台。
+- 🚧 **剩余**：schema 版本化（Flyway）、moderation 落地、契约同步扩量等，见 `memory/follow-ups/`。

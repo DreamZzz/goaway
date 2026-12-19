@@ -1,6 +1,6 @@
 # Model Contracts
 
-`what-to-eat` 把后端 Java DTO 作为接口契约源头，并自动生成前端与 Swift 的同步产物。
+`goaway` 把后端 Java DTO 作为接口契约源头，并自动生成前端与 Swift 的同步产物。
 
 ## Source Of Truth
 
@@ -43,4 +43,4 @@
 
 - `User.java` -> `UserDTO.java`
 
-其余 `meal` 相关 DTO 会直接参与生成，不再保留旧的社区 `Post/Comment` 映射。
+goaway 当前仅 `User` 纳入生成；其余 feature DTO 仍为前端手写（扩量登记见 `memory/follow-ups/tech-debt.md`）。

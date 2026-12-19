@@ -2,41 +2,31 @@
 
 ## 后端
 
-- `cd backend && ./start.sh local`
-- `cd backend && ./start.sh prod`
-
-`start.sh` 会加载 `.env.<env>` 或 `.env`，并设置 `SPRING_PROFILES_ACTIVE`。
+- `cd backend && ./start.sh local` — 加载 `.env.local` 或 `.env`，启动 Spring Boot（本地 8080，DB `goaway_db`/`app_user`）
+- `cd backend && ./start.sh prod` — 生产口径（绑定 127.0.0.1:8090）
 
 ## 前端
 
-- `./start.sh local`
-- `./start.sh remote`
-- `./start.sh device local "设备名"`
-- `./start.sh device remote "设备名"`
-- `./start.sh metro local`
+- `./start.sh local` — iOS 模拟器 + 本地后端（loopback proxy → 127.0.0.1:8080）
+- `./start.sh remote` — 直连远端 base URL（默认取 `APP_REMOTE_API_BASE_URL`，可用
+  `frontend/.env.local` 注入；不经本地代理，避免 SSE 卡顿）
+- `./start.sh device local|remote "设备名"` — 真机联调；remote 是连生产的主入口
+- `./start.sh metro remote` — 只启动 Metro 并写运行时配置
 
-补充说明：
+补充：
 
-- `device remote` 是当前真机联调主入口，连接生产环境 `https://eat.868299.com`
-- 第一次在真机上跑 `device remote` 前，先用 Xcode 对同一 `Team + Bundle Identifier` 成功点一次 `Run`
-- 当前审核/联调默认 bundle 为 `com.868299.eat`
-
-## 默认策略
-
-- `local`: 本机后端 + 本地代理
-- `remote`: 远端环境，通过 `APP_REMOTE_API_BASE_URL` 与 `APP_REMOTE_PROXY_TARGET` 控制
-- `device`: 真机模式
-- `metro`: 只启动 bundler 并写运行时配置
-
-## 当前审核期默认体验
-
-- 冷启动直接进入首页，不再先强制跳登录页
-- 未登录用户可直接体验“来点灵感”，也可通过文字/语音入口试吃 1 道菜
-- guest token 只允许调用 `POST /api/auth/guest`、`POST /api/meals/guest-inspirations` 与语音转写 `POST /api/voice/transcriptions`
-- 游客文字/语音试吃先做 catalog 强命中；弱匹配或无匹配时仅生成 1 道 LLM 试吃菜谱。收藏、推荐反馈、购物清单、推荐历史、订阅与购买能力仍要求登录
+- iOS bundle：`com.868299.goaway`（`frontend/start.sh` 的 `IOS_APP_BUNDLE_ID` 默认值与 pbxproj 一致）。
+- 真机第一次跑 `device remote` 前，先用 Xcode 对同一 Team + Bundle 成功 Run 一次。
 
 ## 运行时配置
 
 - 生成文件：`frontend/src/app/config/runtime.generated.js`
-- 兼容出口：`frontend/src/config/runtime.generated.js`
-- 生成脚本：`frontend/scripts/write-runtime-config.js`
+- 生成脚本：`frontend/scripts/write-runtime-config.js`（start.sh 调用）
+- 本地静态默认（`src/app/config/runtime.js`）：iOS `127.0.0.1:18080` / proxyTarget `8080`，
+  两者口径差异见 `memory/follow-ups/tech-debt.md`。
+
+## 游客体验（现状）
+
+- 游客 token：`POST /api/auth/guest` + 头 `X-Guest-Installation-Id`。
+- 游客可见：毒鸡汤、榜单只读、人设列表、验证码等公开面；账号型能力（打卡/摸鱼/周报/对线/推送）
+  由后端 `requireRealUserId()` 拦截，返回 401。

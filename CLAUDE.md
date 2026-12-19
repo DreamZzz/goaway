@@ -83,22 +83,25 @@ memory/     持久上下文笔记
 | 能力 | Env 变量 | 本地默认 | 生产 |
 |---|---|---|---|
 | 媒体存储 | `APP_MEDIA_STORAGE_PROVIDER` | `local` | `oss`（阿里云） |
-| 短信登录 | `APP_AUTH_SMS_PROVIDER` | `log` | `aliyun` |
+| 短信登录 | `APP_AUTH_SMS_PROVIDER` | `log` | `log`（代码中无 aliyun 实现） |
 | 密码找回邮件 | `APP_AUTH_PASSWORD_RESET_PROVIDER` | `log` | `mail` |
 | LLM（周报/毒鸡汤/骂老板） | `APP_LLM_PROVIDER` | `mock` | `openai-compatible`（deepseek） |
 | 远程推送（毒舌主动推送等） | `APP_PUSH_PROVIDER` | `log` | `apns`（token 鉴权 .p8，`app.push.apns.*`） |
-| 内容审核（树洞 UGC） | `APP_MODERATION_PROVIDER` | `passthrough` | 阿里云内容安全 |
+| 内容审核（树洞 UGC） | `APP_MODERATION_PROVIDER` | `passthrough` | 未启用（无实现） |
 | 行为埋点 | `APP_ANALYTICS_PROVIDER` | `log` | `umeng` |
 
 > `APP_PUSH_PROVIDER` 已落地：`PushProvider` 接口 + `LogPushProvider`（本地）/`ApnsPushProvider`（JDK HttpClient HTTP/2 直连 APNs）。
-> `app.moderation.*` 仍仅有配置占位，待 Phase 3。LLM 配置键为通用的 `app.llm.openai.*`（毒舌推送复用 `GENERAL` 场景）。
+> `app.moderation.*` 仍是死配置：代码中没有任何 moderation provider 实现（见 `memory/follow-ups/tech-debt.md`）。
+> `APP_ANALYTICS_PROVIDER=umeng` 的服务端上报同样未实现（`UmengAnalyticsSender` TODO）。
+> LLM 配置键为通用的 `app.llm.openai.*`（毒舌推送复用 `GENERAL` 场景）。
 
 ### 前端结构
 
 - **`src/app/`** —— 导航（`navigation/AppNavigator.js`，首页/我的两 Tab + 鉴权与账号管理 Stack）、
   Auth Context、生成的 runtime 配置。
-- **`src/features/`** —— 功能模块：`home`（场景占位首页）、`auth`、`profile`、`media`。
-  **规划新增**：`checkin`、`fishing`、`weekly`、`mood`、`leaderboard`。
+- **`src/features/`** —— 功能模块（15 个）：`home`、`auth`、`onboarding`、`profile`、`media`、
+  `checkin`、`fishing`、`weekly`、`mood`、`leaderboard`、`badges`、`activity`、`push`、
+  `reminders`、`roleplay`。
 - **`src/shared/`** —— axios 客户端（自动注入 JWT）、生成的契约模型、analytics、主题。
 
 本地优先：工具配置存 AsyncStorage，游客即用；登录后再同步到后端、参与排行榜、生成 AI 周报。
@@ -111,6 +114,9 @@ systemd（`goaway-backend`）。生产 env 集中存放于 `/opt/goaway/backend/
 ## 当前进度
 
 - **Phase 0（已完成）**：骨架就绪——重命名根包、裁剪 meal/inventory/subscription、配置 goaway_db、
-  account/媒体/安全链路跑通（编译/启动/建表/health UP/游客鉴权/40 测试全绿），前端裁剪并重建导航与占位首页。
-- **Phase 1（待开始）**：打卡 + 摸鱼 + 匿名排行榜（首个完整业务闭环）。
-- **Phase 2**：AI 周报（LLM + SSE）。**Phase 3**：情绪价值（树洞/审核）+ 推送提醒。
+  account/媒体/安全链路跑通（编译/启动/建表/health UP/游客鉴权），前端裁剪并重建导航与首页。
+- **Phase 1（已完成）**：打卡 + 摸鱼 + 活动事件 + 匿名排行榜 + 勋章规则引擎。
+- **Phase 2（已完成）**：AI 周报（LLM + SSE）。
+- **Phase 3（已完成）**：情绪价值（毒鸡汤/树洞）+ AI 对线 IM + APNs 推送提醒 + 毒舌主动推送 + 运营台。
+- **剩余（Phase 4 候选）**：schema 版本化（Flyway + baseline 重建）、moderation 落地、
+  契约同步扩量、前端测试补强。见 `memory/follow-ups/tech-debt.md`。
