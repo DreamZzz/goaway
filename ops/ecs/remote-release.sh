@@ -2,11 +2,11 @@
 
 set -euo pipefail
 
-APP_ROOT="${APP_ROOT:-/opt/what-to-eat/backend}"
+APP_ROOT="${APP_ROOT:-/opt/goaway/backend}"
 CURRENT_DIR="${CURRENT_DIR:-$APP_ROOT/current}"
 RELEASES_DIR="${RELEASES_DIR:-$APP_ROOT/releases}"
 STATE_DIR="${STATE_DIR:-$APP_ROOT/shared/releases}"
-SERVICE_NAME="${SERVICE_NAME:-what-to-eat-backend}"
+SERVICE_NAME="${SERVICE_NAME:-goaway-backend}"
 
 usage() {
   cat <<'EOF'

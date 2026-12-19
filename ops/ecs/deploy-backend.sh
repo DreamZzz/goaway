@@ -2,11 +2,11 @@
 
 set -euo pipefail
 
-APP_ROOT="/opt/what-to-eat/backend"
+APP_ROOT="/opt/goaway/backend"
 RELEASE_DIR="$APP_ROOT/current"
 JAR_PATH="$RELEASE_DIR/app.jar"
 ENV_PATH="$APP_ROOT/shared/.env"
-SERVICE_NAME="what-to-eat-backend"
+SERVICE_NAME="goaway-backend"
 
 if [ ! -f "$ENV_PATH" ]; then
   echo "Missing environment file: $ENV_PATH"

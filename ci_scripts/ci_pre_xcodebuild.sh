@@ -17,7 +17,7 @@ IOS_ROOT="$FRONTEND_ROOT/ios"
 WORKSPACE_PATH="$IOS_ROOT/frontend.xcworkspace"
 PODS_SUPPORT_DIR="$IOS_ROOT/Pods/Target Support Files/Pods-frontend"
 RUNTIME_CONFIG_PATH="$FRONTEND_ROOT/src/app/config/runtime.generated.js"
-RUNTIME_API_BASE_URL="${APP_REMOTE_API_BASE_URL:-https://eat.868299.com}"
+RUNTIME_API_BASE_URL="${APP_REMOTE_API_BASE_URL:-https://goaway.868299.com}"
 
 require_file() {
   local path="$1"

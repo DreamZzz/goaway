@@ -1,0 +1,16 @@
+[Unit]
+Description=Goaway Backend
+After=network.target postgresql.service
+
+[Service]
+Type=simple
+User=deploy
+WorkingDirectory=/opt/goaway/backend/current
+EnvironmentFile=/opt/goaway/backend/shared/.env
+ExecStart=/usr/bin/java -jar /opt/goaway/backend/current/app.jar --spring.profiles.active=${SPRING_PROFILES_ACTIVE}
+SuccessExitStatus=143
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

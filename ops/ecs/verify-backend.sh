@@ -2,9 +2,9 @@
 
 set -euo pipefail
 
-PUBLIC_BASE_URL="${PUBLIC_BASE_URL:-https://eat.868299.com}"
-LOCAL_BASE_URL="${LOCAL_BASE_URL:-http://127.0.0.1:8081}"
-SERVICE_NAME="${SERVICE_NAME:-what-to-eat-backend}"
+PUBLIC_BASE_URL="${PUBLIC_BASE_URL:-https://goaway.868299.com}"
+LOCAL_BASE_URL="${LOCAL_BASE_URL:-http://127.0.0.1:8090}"
+SERVICE_NAME="${SERVICE_NAME:-goaway-backend}"
 
 assert_status() {
   local url="$1"
@@ -24,6 +24,7 @@ systemctl is-active --quiet "$SERVICE_NAME"
 
 assert_status "${LOCAL_BASE_URL}/api/auth/captcha" "200" "local captcha"
 assert_status "${PUBLIC_BASE_URL}/api/auth/captcha" "200" "public captcha"
-assert_status "${PUBLIC_BASE_URL}/api/meals/catalog" "401" "public protected endpoint"
+assert_status "${PUBLIC_BASE_URL}/api/soup/daily" "200" "public soup endpoint"
+assert_status "${PUBLIC_BASE_URL}/api/checkin/summary" "401" "public protected endpoint"
 
 echo "[verify-backend] success"
