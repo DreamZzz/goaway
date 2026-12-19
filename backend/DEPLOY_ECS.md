@@ -193,12 +193,14 @@ curl -s -X POST https://goaway.868299.com/api/auth/guest \
 # 期望 200：返回 token(JWT) / type:Bearer / isGuest:true / guestTrialRemaining:3
 ```
 
-### 首启建表流程（DDL）
+### 首启建表流程（DDL / Flyway）
 
-`prod` 下 `SPRING_JPA_HIBERNATE_DDL_AUTO` 应为 `validate`。首次部署表不存在时：
+Schema 由 Flyway 管理（`backend/src/main/resources/db/migration/`），`SPRING_JPA_HIBERNATE_DDL_AUTO` 默认 `validate`：
 
-1. 临时设 `.env` 为 `SPRING_JPA_HIBERNATE_DDL_AUTO=update`，`systemctl restart goaway-backend`，等 health UP（建表）。
-2. 改回 `SPRING_JPA_HIBERNATE_DDL_AUTO=validate`，再 `restart` 复验仍 UP（确认无 schema 漂移）。
+1. **新库**：建好空库即可，应用首次启动自动应用 `V1__baseline.sql`，无需手工建表。
+2. **既有库**（旧 `ddl-auto=update` 已建过表）：首次启动 `baseline-on-migrate` 会在
+   `flyway_schema_history` 记 version 1 BASELINE，不会重跑 V1。
+3. 此后表结构变更一律新增 `V{n}__*.sql` 迁移文件，不再切 `update`。
 
 ## Frontend Remote Mode
 

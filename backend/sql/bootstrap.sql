@@ -1,528 +1,260 @@
--- What To Eat baseline schema
+-- goaway baseline schema (PostgreSQL)
 --
 -- Maintenance rule:
--- - `bootstrap.sql` is the primary schema baseline for local/bootstrap environments.
--- - When a table structure, relation, column meaning, or migration strategy changes,
---   update the nearby comments in this file in the same change so the schema notes stay accurate.
+-- - 本文件是新环境一键建库的 schema baseline，与
+--   `src/main/resources/db/migration/V1__baseline.sql` 保持同构（表/列/约束名一致）。
+-- - 自 Flyway 引入后，所有表结构变更一律走 `db/migration/V{n}__xxx.sql`，
+--   不再直接改本文件；本文件仅在引入新 baseline 版本时同步重写。
+-- - 表结构、字段语义、关系或迁移策略变化时，必须同次更新就地注释。
+--
+-- 结构来源：2026-12-19 从 goaway_db 生产库 `pg_dump --schema-only` 导出核对。
+-- 约束命名说明：以 `uk` + 随机串命名的唯一约束来自实体上的
+-- `@Column(unique = true)`（Hibernate 自动命名），为与既有生产库保持一致而保留原名，
+-- 逻辑含义见各表注释。
 
 -- users:
--- - Account and identity root table.
--- - Stores login credentials, profile fields, region, and failed-login counters.
--- - Referenced by authentication, profile, favorites, and generated recipe ownership.
+-- - 账号根表：登录凭据（密码/手机号/Apple）、基础资料、登录失败计数。
+-- - email / phone / apple_user_id / username 均唯一（phone、apple 可为空）。
 CREATE TABLE IF NOT EXISTS users (
     id BIGSERIAL PRIMARY KEY,
-    username VARCHAR(50) NOT NULL UNIQUE,
+    username VARCHAR(50) NOT NULL,
     display_name VARCHAR(50),
-    email VARCHAR(100) UNIQUE,
-    phone VARCHAR(20) UNIQUE,
+    email VARCHAR(100) NOT NULL,
+    phone VARCHAR(20),
     password VARCHAR(120) NOT NULL,
     avatar_url VARCHAR(255),
     bio VARCHAR(200),
     gender VARCHAR(20),
     birthday DATE,
     region VARCHAR(100),
+    apple_user_id VARCHAR(255),
     failed_login_attempts INTEGER NOT NULL DEFAULT 0,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    created_at TIMESTAMP,
+    updated_at TIMESTAMP,
+    CONSTRAINT ukr43af9ap4edm43mmtq01oddj6 UNIQUE (username),
+    CONSTRAINT uk6dotkott2kjsp8vw4d0m25fb7 UNIQUE (email),
+    CONSTRAINT ukdu5v5sr43g5bfnji4vb8hg5s3 UNIQUE (phone),
+    CONSTRAINT ukhy4e6lnpk9umvwr00axmu3pgx UNIQUE (apple_user_id)
 );
 
 -- guest_profiles:
--- - Guest-mode profile table keyed by hashed installation id and linked 1:1 to an internal guest user row.
--- - Persists guest trial usage, first/last seen hashed IPs, and the current anti-abuse block window if needed.
--- - Only hashed installation/IP fingerprints are stored or logged; raw device identifiers must never be persisted.
+-- - 游客档案：按 installation 指纹哈希（SHA-256 hex，64 位）识别游客，1:1 挂到内部游客账号。
+-- - 记录试用配额（trial_max_count / trial_used_count）、首末次出现 IP 哈希、
+--   风控封禁窗口（blocked_until）与最近活跃时间。仅存哈希，不落原始设备标识。
 CREATE TABLE IF NOT EXISTS guest_profiles (
     id BIGSERIAL PRIMARY KEY,
-    user_id BIGINT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
-    installation_hash VARCHAR(64) NOT NULL UNIQUE,
-    trial_max_count INTEGER NOT NULL DEFAULT 3,
-    trial_used_count INTEGER NOT NULL DEFAULT 0,
+    user_id BIGINT NOT NULL,
+    installation_hash VARCHAR(64) NOT NULL,
+    trial_max_count INTEGER NOT NULL,
+    trial_used_count INTEGER NOT NULL,
     first_seen_ip_hash VARCHAR(64),
     last_seen_ip_hash VARCHAR(64),
+    blocked_until TIMESTAMP,
     last_auth_at TIMESTAMP,
     last_seen_at TIMESTAMP,
-    blocked_until TIMESTAMP,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    created_at TIMESTAMP,
+    updated_at TIMESTAMP,
+    CONSTRAINT uk71u2kjkb5uuf2g47vwuhse2m3 UNIQUE (user_id),
+    CONSTRAINT uk_guest_profiles_installation_hash UNIQUE (installation_hash),
+    CONSTRAINT fkgutdrdvn7eri46j18y9lkvra4 FOREIGN KEY (user_id) REFERENCES users (id)
 );
 
--- meal_catalog_datasets:
--- - Version registry for seeded base menu datasets.
--- - One row represents one imported menu source, such as `cn-home-menu-v1`.
--- - Used to support idempotent imports and online dataset migrations/cutovers.
--- - Chinese base-menu expansion creates immutable `cn-home-menu-vN` snapshots; rollback
---   is implemented by switching the active flag among these versions, not by deleting rows.
-CREATE TABLE IF NOT EXISTS meal_catalog_datasets (
+-- work_profiles:
+-- - 职场档案（1:1 user）：城市 / 行业 / 岗位类型 / 上下班时间，为毒鸡汤与周报提供语境。
+-- - hated_* 三字段是用户登记的"对线对象"人设（昵称 / 关系 / 特征），AI 对线据此生成。
+CREATE TABLE IF NOT EXISTS work_profiles (
     id BIGSERIAL PRIMARY KEY,
-    version VARCHAR(80) NOT NULL UNIQUE,
-    title VARCHAR(200) NOT NULL,
-    source_file VARCHAR(200) NOT NULL,
-    source_checksum VARCHAR(64) NOT NULL,
-    total_items INTEGER NOT NULL,
-    active BOOLEAN NOT NULL DEFAULT TRUE,
-    imported_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    user_id BIGINT NOT NULL,
+    nickname VARCHAR(30),
+    city VARCHAR(40),
+    industry VARCHAR(40),
+    job_type VARCHAR(40),
+    gender VARCHAR(16),
+    work_start VARCHAR(8),
+    work_end VARCHAR(8),
+    hated_nickname VARCHAR(40),
+    hated_relation VARCHAR(40),
+    hated_traits VARCHAR(300),
+    created_at TIMESTAMP,
+    updated_at TIMESTAMP,
+    CONSTRAINT ukj8ardu4yw0217gb3pxt8owesg UNIQUE (user_id)
 );
+CREATE INDEX IF NOT EXISTS idx_work_profiles_city ON work_profiles (city);
+CREATE INDEX IF NOT EXISTS idx_work_profiles_industry ON work_profiles (industry);
+CREATE INDEX IF NOT EXISTS idx_work_profiles_job_type ON work_profiles (job_type);
 
--- Compatibility backfills for databases created before `source_checksum` and `active`
--- existed on `meal_catalog_datasets`.
-ALTER TABLE meal_catalog_datasets
-    ADD COLUMN IF NOT EXISTS source_checksum VARCHAR(64);
-ALTER TABLE meal_catalog_datasets
-    ADD COLUMN IF NOT EXISTS active BOOLEAN;
-ALTER TABLE meal_catalog_datasets
-    ALTER COLUMN source_file TYPE VARCHAR(200);
-ALTER TABLE meal_catalog_datasets
-    ALTER COLUMN title TYPE VARCHAR(200);
-
-UPDATE meal_catalog_datasets
-SET source_checksum = COALESCE(
-        source_checksum,
-        md5(CONCAT(version, ':', source_file, ':', total_items))
-)
-WHERE source_checksum IS NULL;
-
-UPDATE meal_catalog_datasets
-SET active = COALESCE(active, TRUE)
-WHERE active IS NULL;
-
-ALTER TABLE meal_catalog_datasets
-    ALTER COLUMN source_checksum SET NOT NULL;
-ALTER TABLE meal_catalog_datasets
-    ALTER COLUMN active SET NOT NULL;
-ALTER TABLE meal_catalog_datasets
-    ALTER COLUMN active SET DEFAULT TRUE;
-
--- meal_catalog_tags:
--- - Shared tag dictionary for the base menu.
--- - Holds reusable labels across multiple dimensions:
---   CATEGORY / SUBCATEGORY / COOKING_METHOD / FLAVOR / FEATURE / INGREDIENT.
-CREATE TABLE IF NOT EXISTS meal_catalog_tags (
+-- checkin_records:
+-- - 每日打卡：每用户每天至多一条（uk_checkin_user_date），streak_count 为连续打卡天数。
+CREATE TABLE IF NOT EXISTS checkin_records (
     id BIGSERIAL PRIMARY KEY,
-    tag_type VARCHAR(40) NOT NULL,
-    tag_key VARCHAR(120) NOT NULL,
-    tag_label VARCHAR(120) NOT NULL,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT uk_meal_catalog_tag_type_key UNIQUE (tag_type, tag_key)
+    user_id BIGINT NOT NULL,
+    checkin_date DATE NOT NULL,
+    streak_count INTEGER NOT NULL,
+    created_at TIMESTAMP,
+    CONSTRAINT uk_checkin_user_date UNIQUE (user_id, checkin_date)
 );
+CREATE INDEX IF NOT EXISTS idx_checkin_user_date ON checkin_records (user_id, checkin_date);
 
--- meal_catalog_items:
--- - Canonical base-menu dish table. One row equals one source dish.
--- - Stores dish naming, classification, cooking method, flavor-tag summary, source order,
---   and the dataset version it belongs to.
--- - "来点灵感" and future precise recommendation logic draw candidates from here.
-CREATE TABLE IF NOT EXISTS meal_catalog_items (
+-- fishing_sessions:
+-- - 摸鱼时长：每用户每天一行（uk_fishing_user_date），total_seconds 为当日累计摸鱼秒数。
+CREATE TABLE IF NOT EXISTS fishing_sessions (
     id BIGSERIAL PRIMARY KEY,
-    dataset_id BIGINT NOT NULL REFERENCES meal_catalog_datasets(id) ON DELETE CASCADE,
-    dataset_version VARCHAR(80) NOT NULL,
-    source_index INTEGER NOT NULL,
-    code VARCHAR(80) NOT NULL,
-    slug VARCHAR(120) NOT NULL,
-    name VARCHAR(120) NOT NULL,
-    category VARCHAR(80) NOT NULL,
-    subcategory VARCHAR(80) NOT NULL,
-    cooking_method VARCHAR(80) NOT NULL,
-    raw_flavor_text VARCHAR(200) NOT NULL,
-    enabled BOOLEAN NOT NULL DEFAULT TRUE,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT uk_meal_catalog_item_dataset_code UNIQUE (dataset_id, code)
+    user_id BIGINT NOT NULL,
+    session_date DATE NOT NULL,
+    total_seconds BIGINT NOT NULL,
+    updated_at TIMESTAMP,
+    CONSTRAINT uk_fishing_user_date UNIQUE (user_id, session_date)
 );
+CREATE INDEX IF NOT EXISTS idx_fishing_user_date ON fishing_sessions (user_id, session_date);
 
--- Compatibility backfills for databases created before `dataset_version` and `slug`
--- existed on `meal_catalog_items`.
-ALTER TABLE meal_catalog_items
-    ADD COLUMN IF NOT EXISTS dataset_version VARCHAR(80);
-ALTER TABLE meal_catalog_items
-    ADD COLUMN IF NOT EXISTS slug VARCHAR(120);
-ALTER TABLE meal_catalog_items
-    ALTER COLUMN code TYPE VARCHAR(80);
-ALTER TABLE meal_catalog_items
-    ALTER COLUMN name TYPE VARCHAR(120);
-
-UPDATE meal_catalog_items item
-SET dataset_version = dataset.version
-FROM meal_catalog_datasets dataset
-WHERE item.dataset_id = dataset.id
-  AND item.dataset_version IS NULL;
-
-UPDATE meal_catalog_items
-SET slug = COALESCE(code, 'catalog-' || LPAD(source_index::text, 3, '0'))
-WHERE slug IS NULL;
-
-ALTER TABLE meal_catalog_items
-    ALTER COLUMN dataset_version SET NOT NULL;
-ALTER TABLE meal_catalog_items
-    ALTER COLUMN slug SET NOT NULL;
-
--- meal_catalog_item_tags:
--- - Many-to-many relation between base-menu dishes and reusable tags.
--- - This is the core association table for recommendation features, including ingredient tags.
-CREATE TABLE IF NOT EXISTS meal_catalog_item_tags (
+-- activity_events:
+-- - 行为事件流水（摸鱼/喝水/抽烟/蹲坑等），驱动勋章规则引擎与榜单聚合。
+-- - type 枚举：WATER / SMOKE / POOP / FISH；duration_seconds 为事件时长（秒）。
+CREATE TABLE IF NOT EXISTS activity_events (
     id BIGSERIAL PRIMARY KEY,
-    item_id BIGINT NOT NULL REFERENCES meal_catalog_items(id) ON DELETE CASCADE,
-    tag_id BIGINT NOT NULL REFERENCES meal_catalog_tags(id) ON DELETE CASCADE,
-    CONSTRAINT uk_meal_catalog_item_tag UNIQUE (item_id, tag_id)
+    user_id BIGINT NOT NULL,
+    type VARCHAR(16) NOT NULL,
+    duration_seconds INTEGER,
+    occurred_at TIMESTAMP,
+    CONSTRAINT activity_events_type_check CHECK (type IN ('WATER', 'SMOKE', 'POOP', 'FISH'))
 );
+CREATE INDEX IF NOT EXISTS idx_activity_time ON activity_events (occurred_at);
+CREATE INDEX IF NOT EXISTS idx_activity_user_type_time ON activity_events (user_id, type, occurred_at);
 
--- meal_image_assets:
--- - Dish-image cache table keyed by normalized dish name.
--- - Stores the original公网图片地址 and the persisted local/OSS image URL so repeated
---   generations can reuse an existing dish image instead of searching again.
--- - This is the persistence bridge for the async recipe-image flow:
---   `POST /api/meals/recipes/{id}/image` -> search/download -> local or OSS storage -> cache hit reuse.
-CREATE TABLE IF NOT EXISTS meal_image_assets (
+-- badge_definitions:
+-- - 勋章定义（运营配置）：badge_key 全局唯一；rule_json 为规则引擎 DSL；
+--   kind 区分勋章类别；enabled / sort_order 控制展示。
+CREATE TABLE IF NOT EXISTS badge_definitions (
     id BIGSERIAL PRIMARY KEY,
-    dish_name VARCHAR(200) NOT NULL,
-    normalized_dish_name VARCHAR(200) NOT NULL,
-    source_image_url VARCHAR(1000) NOT NULL,
-    source_page_url VARCHAR(1000),
-    storage_key VARCHAR(255) NOT NULL,
-    public_image_url VARCHAR(1000) NOT NULL,
-    source_provider VARCHAR(80) NOT NULL,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT uk_meal_image_asset_dish_source UNIQUE (normalized_dish_name, source_image_url)
+    badge_key VARCHAR(40) NOT NULL,
+    title VARCHAR(80) NOT NULL,
+    description VARCHAR(200),
+    icon VARCHAR(40),
+    kind VARCHAR(16),
+    rule_json TEXT NOT NULL,
+    enabled BOOLEAN NOT NULL,
+    sort_order INTEGER NOT NULL,
+    created_at TIMESTAMP,
+    updated_at TIMESTAMP,
+    CONSTRAINT uk_badge_def_key UNIQUE (badge_key)
 );
 
--- meal_recipes:
--- - Generated recipe/result table for actual user requests.
--- - Stores the request context, model/provider output, generated steps/ingredients JSON,
---   optional image info, and the user's preference (`LIKE` / `DISLIKE`).
--- - `catalog_item_id` links a generated result back to the base-menu candidate that inspired it.
--- - `image_status` and `steps_status` support the two-phase UX:
---   first return recipe cards quickly, then lazily补图 / 补做法.
-CREATE TABLE IF NOT EXISTS meal_recipes (
+-- user_badges:
+-- - 用户获得勋章记录：同一用户同一勋章唯一（uk_user_badge）。
+CREATE TABLE IF NOT EXISTS user_badges (
     id BIGSERIAL PRIMARY KEY,
-    request_id VARCHAR(64) NOT NULL,
-    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    catalog_item_id BIGINT,
-    catalog_item_code VARCHAR(80),
-    source_text VARCHAR(1000) NOT NULL,
-    source_mode VARCHAR(20) NOT NULL,
-    dish_count INTEGER NOT NULL,
-    total_calories INTEGER,
-    staple VARCHAR(40),
-    locale VARCHAR(20),
-    provider VARCHAR(80) NOT NULL,
-    title VARCHAR(200) NOT NULL,
-    summary VARCHAR(1000),
-    estimated_calories INTEGER,
-    ingredients_json TEXT,
-    seasonings_json TEXT,
-    steps_json TEXT,
-    image_url VARCHAR(500),
-    image_status VARCHAR(20) NOT NULL DEFAULT 'OMITTED',
-    preference VARCHAR(20),
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    user_id BIGINT NOT NULL,
+    badge_key VARCHAR(40) NOT NULL,
+    earned_at TIMESTAMP,
+    CONSTRAINT uk_user_badge UNIQUE (user_id, badge_key)
 );
+CREATE INDEX IF NOT EXISTS idx_user_badges_user ON user_badges (user_id);
 
--- Video generation columns (added after initial schema)
-ALTER TABLE meal_recipes ADD COLUMN IF NOT EXISTS video_url VARCHAR(500);
-ALTER TABLE meal_recipes ADD COLUMN IF NOT EXISTS video_status VARCHAR(20) NOT NULL DEFAULT 'OMITTED';
-
--- Compatibility backfills for earlier recipe rows that were created before
--- the base-menu linkage columns were introduced.
-ALTER TABLE meal_recipes
-    ADD COLUMN IF NOT EXISTS catalog_item_id BIGINT;
-ALTER TABLE meal_recipes
-    ADD COLUMN IF NOT EXISTS catalog_item_code VARCHAR(80);
-ALTER TABLE meal_recipes
-    DROP COLUMN IF EXISTS flavor;
-
-DO $$
-BEGIN
-    IF NOT EXISTS (
-        SELECT 1
-        FROM information_schema.table_constraints
-        WHERE constraint_name = 'fk_meal_recipes_catalog_item'
-          AND table_name = 'meal_recipes'
-    ) THEN
-        ALTER TABLE meal_recipes
-            ADD CONSTRAINT fk_meal_recipes_catalog_item
-            FOREIGN KEY (catalog_item_id) REFERENCES meal_catalog_items(id) ON DELETE SET NULL;
-    END IF;
-END $$;
-
-CREATE INDEX IF NOT EXISTS idx_meal_catalog_items_dataset_id ON meal_catalog_items(dataset_id);
-CREATE INDEX IF NOT EXISTS idx_meal_catalog_items_dataset_version ON meal_catalog_items(dataset_version);
-CREATE INDEX IF NOT EXISTS idx_meal_catalog_items_source_index ON meal_catalog_items(source_index);
-CREATE INDEX IF NOT EXISTS idx_meal_catalog_item_tags_item_id ON meal_catalog_item_tags(item_id);
-CREATE INDEX IF NOT EXISTS idx_meal_catalog_item_tags_tag_id ON meal_catalog_item_tags(tag_id);
-CREATE INDEX IF NOT EXISTS idx_meal_image_assets_normalized_dish_name ON meal_image_assets(normalized_dish_name);
-CREATE INDEX IF NOT EXISTS idx_guest_profiles_user_id ON guest_profiles(user_id);
-CREATE INDEX IF NOT EXISTS idx_meal_recipes_user_id ON meal_recipes(user_id);
-CREATE INDEX IF NOT EXISTS idx_meal_recipes_catalog_item_id ON meal_recipes(catalog_item_id);
-CREATE INDEX IF NOT EXISTS idx_meal_recipes_request_id ON meal_recipes(request_id);
-CREATE INDEX IF NOT EXISTS idx_meal_recipes_preference ON meal_recipes(preference);
-CREATE INDEX IF NOT EXISTS idx_meal_recipes_updated_at ON meal_recipes(updated_at DESC);
-
--- user_subscriptions:
--- - One row per user. Tracks subscription status (ACTIVE / EXPIRED / NONE) and consumable credit balance.
--- - status ACTIVE means an auto-renewable subscription is in effect; expiresAt is the end of the paid period.
--- - credit_balance counts remaining one-off generation credits purchased via consumable IAP.
--- - purchased_at records when the latest subscription period was purchased or renewed (IAP or admin grant).
-CREATE TABLE IF NOT EXISTS user_subscriptions (
-    id                       BIGSERIAL PRIMARY KEY,
-    user_id                  BIGINT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
-    product_id               VARCHAR(120),
-    original_transaction_id  VARCHAR(100),
-    latest_transaction_id    VARCHAR(100),
-    status                   VARCHAR(20) NOT NULL DEFAULT 'NONE',
-    expires_at               TIMESTAMP,
-    purchased_at             TIMESTAMP,
-    credit_balance           INTEGER NOT NULL DEFAULT 0,
-    created_at               TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at               TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
-
-ALTER TABLE user_subscriptions
-    ADD COLUMN IF NOT EXISTS purchased_at TIMESTAMP;
-
--- user_daily_quotas:
--- - Tracks how many meal-generation requests a user has made per calendar day.
--- - Used to enforce the free daily quota (configurable via app.meal.free-daily-quota).
--- - One row per (user_id, quota_date); used_count is incremented atomically on each generation.
-CREATE TABLE IF NOT EXISTS user_daily_quotas (
-    id          BIGSERIAL PRIMARY KEY,
-    user_id     BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    quota_date  DATE NOT NULL,
-    used_count  INTEGER NOT NULL DEFAULT 0,
-    created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT uk_user_daily_quota UNIQUE (user_id, quota_date)
-);
-
-CREATE INDEX IF NOT EXISTS idx_user_subscriptions_user_id ON user_subscriptions(user_id);
-CREATE INDEX IF NOT EXISTS idx_user_daily_quotas_user_date ON user_daily_quotas(user_id, quota_date);
-
--- subscription_periods:
--- - One row per subscription billing period (initial purchase or renewal).
--- - Immutable audit trail: records when each period started and ended.
--- - Inserted whenever verifyAppleReceipt processes a new subscription transaction,
---   or when admin grants membership.
-CREATE TABLE IF NOT EXISTS subscription_periods (
-    id                       BIGSERIAL PRIMARY KEY,
-    user_id                  BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    product_id               VARCHAR(120),
-    original_transaction_id  VARCHAR(100),
-    transaction_id           VARCHAR(100) NOT NULL,
-    period_start             TIMESTAMP NOT NULL,
-    period_end               TIMESTAMP NOT NULL,
-    source                   VARCHAR(40) NOT NULL,
-    created_at               TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
-
-CREATE INDEX IF NOT EXISTS idx_subscription_periods_user_id ON subscription_periods(user_id);
-CREATE INDEX IF NOT EXISTS idx_subscription_periods_created_at ON subscription_periods(created_at DESC);
-
--- meal_recommendation_records:
--- - One row per recommendation requestId, used for recommendation-quality review and operational tracing.
--- - Stores request shape, provider/cache metadata, prompt and batch snapshots, result payloads,
---   final status, and the user's satisfaction feedback when available.
--- - This table is populated asynchronously via RabbitMQ consumers; if MQ is unavailable the
---   recommendation flow degrades to log-only and the table may temporarily miss records.
-CREATE TABLE IF NOT EXISTS meal_recommendation_records (
+-- leaderboard_definitions:
+-- - 榜单定义（运营配置）：board_key 全局唯一；score_expr_json 为计分表达式，
+--   having_rule_json 为过滤规则；period_default 为默认统计周期；unit 为数值单位。
+CREATE TABLE IF NOT EXISTS leaderboard_definitions (
     id BIGSERIAL PRIMARY KEY,
-    request_id VARCHAR(64) NOT NULL UNIQUE,
-    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    source_text VARCHAR(1000) NOT NULL,
-    source_mode VARCHAR(20) NOT NULL,
-    dish_count INTEGER NOT NULL,
-    total_calories INTEGER,
-    staple VARCHAR(40),
-    locale VARCHAR(20),
-    provider VARCHAR(80),
-    cache_hit BOOLEAN NOT NULL DEFAULT FALSE,
-    status VARCHAR(20) NOT NULL,
-    feedback_status VARCHAR(20),
-    feedback_at TIMESTAMP,
-    started_at TIMESTAMP NOT NULL,
-    completed_at TIMESTAMP,
-    duration_ms BIGINT,
-    execution_rounds INTEGER NOT NULL DEFAULT 0,
-    request_payload_json TEXT,
-    prompt_json TEXT,
-    batch_metrics_json TEXT,
-    result_payload_json TEXT,
-    error_message VARCHAR(1000),
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    board_key VARCHAR(40) NOT NULL,
+    title VARCHAR(80) NOT NULL,
+    score_expr_json TEXT NOT NULL,
+    having_rule_json TEXT,
+    period_default VARCHAR(8),
+    unit VARCHAR(16),
+    enabled BOOLEAN NOT NULL,
+    sort_order INTEGER NOT NULL,
+    created_at TIMESTAMP,
+    updated_at TIMESTAMP,
+    CONSTRAINT uk_lb_def_key UNIQUE (board_key)
 );
 
-CREATE INDEX IF NOT EXISTS idx_meal_recommendation_records_user_id ON meal_recommendation_records(user_id);
-CREATE INDEX IF NOT EXISTS idx_meal_recommendation_records_status ON meal_recommendation_records(status);
-CREATE INDEX IF NOT EXISTS idx_meal_recommendation_records_feedback_status ON meal_recommendation_records(feedback_status);
-CREATE INDEX IF NOT EXISTS idx_meal_recommendation_records_cache_hit ON meal_recommendation_records(cache_hit);
-CREATE INDEX IF NOT EXISTS idx_meal_recommendation_records_created_at ON meal_recommendation_records(created_at DESC);
-
--- meal_catalog_expansion_runs:
--- - Manual admin-console analysis jobs that scan recent LLM-generated recipes missing
---   the active base catalog and group them into expansion candidates.
-CREATE TABLE IF NOT EXISTS meal_catalog_expansion_runs (
+-- weekly_reports:
+-- - AI 周报：week_key 标识周（如 2026-W51）；input_text 为用户输入素材，content 为生成结果。
+-- - status 枚举：GENERATING / DONE / FAILED（SSE 生成链路）。
+CREATE TABLE IF NOT EXISTS weekly_reports (
     id BIGSERIAL PRIMARY KEY,
-    status VARCHAR(20) NOT NULL DEFAULT 'RUNNING',
-    base_dataset_version VARCHAR(80) NOT NULL,
-    sample_since TIMESTAMP NOT NULL,
-    sample_until TIMESTAMP NOT NULL,
-    sample_limit INTEGER NOT NULL,
-    sample_count INTEGER NOT NULL DEFAULT 0,
-    candidate_count INTEGER NOT NULL DEFAULT 0,
-    error_message VARCHAR(1000),
-    started_at TIMESTAMP NOT NULL,
-    completed_at TIMESTAMP,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    user_id BIGINT NOT NULL,
+    week_key VARCHAR(16),
+    input_text TEXT,
+    content TEXT,
+    status VARCHAR(16) NOT NULL,
+    created_at TIMESTAMP,
+    updated_at TIMESTAMP,
+    CONSTRAINT weekly_reports_status_check CHECK (status IN ('GENERATING', 'DONE', 'FAILED'))
 );
+CREATE INDEX IF NOT EXISTS idx_weekly_user_created ON weekly_reports (user_id, created_at);
 
--- meal_catalog_expansion_candidates:
--- - Reviewable candidate dishes produced from expansion runs.
--- - Approved candidates are ingested by copying the current active dataset into a new
---   `cn-home-menu-vN` snapshot and appending the selected candidates there.
-CREATE TABLE IF NOT EXISTS meal_catalog_expansion_candidates (
+-- content_reports:
+-- - AI 内容举报：source 标注内容来源场景；handled 为运营处理标记。
+-- - user_id 可空（游客也可举报）。
+CREATE TABLE IF NOT EXISTS content_reports (
     id BIGSERIAL PRIMARY KEY,
-    run_id BIGINT REFERENCES meal_catalog_expansion_runs(id) ON DELETE SET NULL,
-    status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
-    dish_name VARCHAR(200) NOT NULL,
-    normalized_dish_name VARCHAR(200) NOT NULL,
-    category VARCHAR(80) NOT NULL,
-    subcategory VARCHAR(80) NOT NULL,
-    cooking_method VARCHAR(80) NOT NULL,
-    raw_flavor_text VARCHAR(200) NOT NULL,
-    cuisine VARCHAR(20) NOT NULL DEFAULT 'CHINESE',
-    flavor_tags_json TEXT,
-    feature_tags_json TEXT,
-    ingredient_tags_json TEXT,
-    confidence DOUBLE PRECISION,
-    reason VARCHAR(1000),
-    sample_count INTEGER NOT NULL DEFAULT 0,
-    source_recipe_ids_json TEXT,
-    source_request_ids_json TEXT,
-    source_texts_json TEXT,
-    base_dataset_version VARCHAR(80) NOT NULL,
-    ingested_dataset_version VARCHAR(80),
-    ingested_catalog_item_id BIGINT,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT uk_meal_catalog_expansion_candidate_base_name UNIQUE (base_dataset_version, normalized_dish_name)
+    user_id BIGINT,
+    source VARCHAR(24),
+    content VARCHAR(1000) NOT NULL,
+    reason VARCHAR(200),
+    handled BOOLEAN NOT NULL,
+    created_at TIMESTAMP
 );
+CREATE INDEX IF NOT EXISTS idx_content_reports_created ON content_reports (created_at);
 
-CREATE INDEX IF NOT EXISTS idx_meal_catalog_expansion_runs_created_at ON meal_catalog_expansion_runs(created_at DESC);
-CREATE INDEX IF NOT EXISTS idx_meal_catalog_expansion_candidates_status ON meal_catalog_expansion_candidates(status);
-CREATE INDEX IF NOT EXISTS idx_meal_catalog_expansion_candidates_base ON meal_catalog_expansion_candidates(base_dataset_version);
-CREATE INDEX IF NOT EXISTS idx_meal_catalog_expansion_candidates_sample_count ON meal_catalog_expansion_candidates(sample_count DESC);
-
--- inventory_scans:
--- - Pro account feature for fridge/pantry photo recognition.
--- - Stores the uploaded compressed image reference, provider/model metadata, raw recognition
---   response, status, and a short image retention deadline. After cleanup, image_url/storage_key
---   may be nulled while keeping recognition history and confirmed inventory intact.
-CREATE TABLE IF NOT EXISTS inventory_scans (
+-- push_devices:
+-- - APNs 设备令牌：device_token 全局唯一（同一设备重复注册做覆盖），platform 区分 iOS/Android。
+CREATE TABLE IF NOT EXISTS push_devices (
     id BIGSERIAL PRIMARY KEY,
-    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    image_url VARCHAR(1000),
-    storage_key VARCHAR(500),
-    content_type VARCHAR(100),
-    image_size_bytes BIGINT,
-    provider VARCHAR(80),
-    model VARCHAR(128),
-    status VARCHAR(24) NOT NULL DEFAULT 'PENDING',
-    raw_response_json TEXT,
-    error_message TEXT,
-    image_expires_at TIMESTAMP,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    user_id BIGINT NOT NULL,
+    device_token VARCHAR(200) NOT NULL,
+    platform VARCHAR(16),
+    created_at TIMESTAMP,
+    updated_at TIMESTAMP,
+    CONSTRAINT ukihgqld380esk9sfcmqhfpwbhw UNIQUE (device_token)
 );
+CREATE INDEX IF NOT EXISTS idx_push_devices_user ON push_devices (user_id);
 
--- inventory_scan_items:
--- - AI-generated candidate items from a scan; users must review/correct these before saving.
--- - quantity_level is intentionally coarse: LOW/MEDIUM/HIGH/UNKNOWN.
-CREATE TABLE IF NOT EXISTS inventory_scan_items (
+-- push_preferences:
+-- - 推送偏好（1:1 user）：enabled 总开关；frequency 枚举 OFF / LOW / NORMAL / HIGH；
+--   quiet_start / quiet_end 为免打扰小时段（0-23，可跨天）；
+--   last_taunt_at / last_active_at 供推送频控与召回策略使用。
+CREATE TABLE IF NOT EXISTS push_preferences (
     id BIGSERIAL PRIMARY KEY,
-    scan_id BIGINT NOT NULL REFERENCES inventory_scans(id) ON DELETE CASCADE,
-    position INTEGER NOT NULL DEFAULT 0,
-    name VARCHAR(120) NOT NULL,
-    normalized_name VARCHAR(120) NOT NULL,
-    category VARCHAR(80),
-    quantity_level VARCHAR(20) NOT NULL DEFAULT 'UNKNOWN',
-    amount_text VARCHAR(120),
-    confidence DOUBLE PRECISION,
-    location_hint VARCHAR(120),
-    needs_review BOOLEAN NOT NULL DEFAULT FALSE,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    user_id BIGINT NOT NULL,
+    enabled BOOLEAN NOT NULL,
+    frequency VARCHAR(16) NOT NULL,
+    quiet_start INTEGER,
+    quiet_end INTEGER,
+    last_taunt_at TIMESTAMP,
+    last_active_at TIMESTAMP,
+    created_at TIMESTAMP,
+    updated_at TIMESTAMP,
+    CONSTRAINT uk4pqdfmt56yhc48ll0u6vpx7xf UNIQUE (user_id),
+    CONSTRAINT push_preferences_frequency_check CHECK (frequency IN ('OFF', 'LOW', 'NORMAL', 'HIGH'))
 );
 
--- inventory_items:
--- - User-confirmed current pantry/fridge inventory.
--- - Same normalized ingredient name is upserted per user; scans do not delete old inventory.
--- - expires_at is a user-editable coarse freshness date. Expired items stay visible until
---   the user clears them, but they are excluded from recommendation context and treated as
---   unavailable in shopping-list inventory matching.
-CREATE TABLE IF NOT EXISTS inventory_items (
+-- taunt_logs:
+-- - 毒鸡汤/AI 对线推送留痕：trigger_type 枚举 SCHEDULED（定时）/ RECALL（召回）/
+--   SCENE_MONDAY（周一场景）/ SCENE_FRIDAY（周五场景）；success 标记 APNs 是否送达受理。
+CREATE TABLE IF NOT EXISTS taunt_logs (
     id BIGSERIAL PRIMARY KEY,
-    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    name VARCHAR(120) NOT NULL,
-    normalized_name VARCHAR(120) NOT NULL,
-    category VARCHAR(80),
-    quantity_level VARCHAR(20) NOT NULL DEFAULT 'UNKNOWN',
-    amount_text VARCHAR(120),
-    source_scan_id BIGINT REFERENCES inventory_scans(id) ON DELETE SET NULL,
-    last_seen_at TIMESTAMP,
-    expires_at DATE,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT uk_inventory_item_user_normalized_name UNIQUE (user_id, normalized_name)
+    user_id BIGINT NOT NULL,
+    trigger_type VARCHAR(24) NOT NULL,
+    content VARCHAR(200) NOT NULL,
+    detail VARCHAR(200),
+    success BOOLEAN NOT NULL,
+    sent_at TIMESTAMP,
+    CONSTRAINT taunt_logs_trigger_type_check CHECK (trigger_type IN ('SCHEDULED', 'RECALL', 'SCENE_MONDAY', 'SCENE_FRIDAY'))
 );
+CREATE INDEX IF NOT EXISTS idx_taunt_logs_user_time ON taunt_logs (user_id, sent_at);
 
--- inventory_recipe_consumptions:
--- - Idempotency ledger for "cooked this recipe" inventory deductions.
--- - client_action_id is generated by the client for one confirm action; repeating it must not
---   decrement inventory twice.
-CREATE TABLE IF NOT EXISTS inventory_recipe_consumptions (
-    id BIGSERIAL PRIMARY KEY,
-    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    recipe_id BIGINT NOT NULL REFERENCES meal_recipes(id) ON DELETE CASCADE,
-    client_action_id VARCHAR(120) NOT NULL,
-    details_json TEXT,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT uk_inventory_recipe_consumption_user_action UNIQUE (user_id, client_action_id)
+-- llm_scene_config:
+-- - 按场景的 LLM 接入配置（运营台可改）：主键为 scene，枚举 WEEKLY / GENERAL；
+--   每场景独立 api_key / base_url / model / fallback_model / timeout_ms。
+CREATE TABLE IF NOT EXISTS llm_scene_config (
+    scene VARCHAR(32) PRIMARY KEY,
+    api_key VARCHAR(255) NOT NULL,
+    base_url VARCHAR(255) NOT NULL,
+    model VARCHAR(128) NOT NULL,
+    fallback_model VARCHAR(128),
+    timeout_ms INTEGER NOT NULL,
+    updated_at TIMESTAMP,
+    CONSTRAINT llm_scene_config_scene_check CHECK (scene IN ('WEEKLY', 'GENERAL'))
 );
-
-ALTER TABLE inventory_items
-    ADD COLUMN IF NOT EXISTS expires_at DATE;
-
-CREATE INDEX IF NOT EXISTS idx_inventory_scans_user_created ON inventory_scans(user_id, created_at DESC);
-CREATE INDEX IF NOT EXISTS idx_inventory_scans_image_expires ON inventory_scans(image_expires_at);
-CREATE INDEX IF NOT EXISTS idx_inventory_scan_items_scan_position ON inventory_scan_items(scan_id, position);
-CREATE INDEX IF NOT EXISTS idx_inventory_items_user_updated ON inventory_items(user_id, updated_at DESC);
-CREATE INDEX IF NOT EXISTS idx_inventory_items_user_expires ON inventory_items(user_id, expires_at);
-CREATE INDEX IF NOT EXISTS idx_inventory_recipe_consumptions_user_created ON inventory_recipe_consumptions(user_id, created_at DESC);
-
--- Migrate meal_recipes_id_seq from BIGSERIAL (INCREMENT BY 1) to Hibernate SEQUENCE strategy
--- (INCREMENT BY 50) to enable batch INSERT support.
--- Idempotent: skips if the sequence already has INCREMENT BY 50.
-DO $$
-DECLARE
-    current_increment BIGINT;
-    max_id            BIGINT;
-    new_start         BIGINT;
-BEGIN
-    SELECT increment_by INTO current_increment
-    FROM pg_sequences
-    WHERE sequencename = 'meal_recipes_id_seq';
-
-    IF current_increment IS DISTINCT FROM 50 THEN
-        SELECT COALESCE(MAX(id), 0) INTO max_id FROM meal_recipes;
-        -- Hibernate's pooled optimizer treats nextval() as the HIGH end of the range:
-        -- it allocates IDs [nextval - allocationSize + 1, nextval].
-        -- Setting new_start = max_id + allocationSize guarantees the range
-        -- starts at max_id + 1, safely after all existing rows.
-        new_start := max_id + 50;
-        ALTER SEQUENCE meal_recipes_id_seq INCREMENT BY 50;
-        PERFORM setval('meal_recipes_id_seq', new_start, false);
-        RAISE NOTICE 'meal_recipes_id_seq migrated: INCREMENT=50, next_val=%', new_start;
-    ELSE
-        RAISE NOTICE 'meal_recipes_id_seq already at INCREMENT=50, skipping.';
-    END IF;
-END $$;

@@ -118,5 +118,4 @@ systemd（`goaway-backend`）。生产 env 集中存放于 `/opt/goaway/backend/
 - **Phase 1（已完成）**：打卡 + 摸鱼 + 活动事件 + 匿名排行榜 + 勋章规则引擎。
 - **Phase 2（已完成）**：AI 周报（LLM + SSE）。
 - **Phase 3（已完成）**：情绪价值（毒鸡汤/树洞）+ AI 对线 IM + APNs 推送提醒 + 毒舌主动推送 + 运营台。
-- **剩余（Phase 4 候选）**：schema 版本化（Flyway + baseline 重建）、moderation 落地、
-  契约同步扩量、前端测试补强。见 `memory/follow-ups/tech-debt.md`。
+- **剩余（Phase 4 候选）**：moderation 落地、契约同步扩量、前端测试补强。见 `memory/follow-ups/tech-debt.md`。

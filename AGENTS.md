@@ -73,7 +73,7 @@
 - `memory/api-contracts.md`
 - `memory/deployment.md`
 - `README.md`
-- `backend/sql/bootstrap.sql`（注意：当前 baseline 仍是 meal 旧表，见 tech-debt）
+- `backend/sql/bootstrap.sql`（Flyway V1 baseline 的同构快照；schema 变更走 `backend/src/main/resources/db/migration/V{n}__*.sql`，见 `memory/deployment.md`）
 
 新增业务域、provider 能力、运营台能力时，必须同步更新 `README.md` 与 `memory/api-contracts.md`。
 

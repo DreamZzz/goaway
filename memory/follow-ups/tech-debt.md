@@ -2,14 +2,6 @@
 
 > 每项只在这里。完成后删除。
 
-## P0
-
-### schema 无版本化管理，bootstrap.sql 失真
-
-- `backend/sql/bootstrap.sql` 仍是 meal 时代 18 张旧表；goaway 实际 14 个实体（CheckinRecord / FishingSession / ActivityEvent / BadgeDefinition / PushDevice / TauntLog / WeeklyReport / ContentReport / WorkProfile 等）一张都不在。
-- 无 Flyway / Liquibase，生产靠 `ddl-auto=update` 盲改。
-- 计划：短期用 `pg_dump --schema-only` 反向重建 baseline；中期引入 Flyway 并把 `ddl-auto` 收紧为 `validate`。**在任何下一次表结构变更前完成**。
-
 ## P1
 
 ### moderation provider 死配置

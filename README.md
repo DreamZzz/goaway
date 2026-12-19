@@ -74,4 +74,5 @@ npm run lint
 - ✅ **Phase 1**：打卡 + 摸鱼 + 活动事件 + 匿名排行榜 + 勋章规则引擎。
 - ✅ **Phase 2**：AI 周报（LLM + SSE）。
 - ✅ **Phase 3**：情绪价值（毒鸡汤/树洞 + AI 对线 IM）+ APNs 推送提醒 + 毒舌主动推送 + 运营台。
-- 🚧 **剩余**：schema 版本化（Flyway）、moderation 落地、契约同步扩量等，见 `memory/follow-ups/`。
+- ✅ **Schema 管理**：Flyway 迁移 baseline + `ddl-auto=validate`（见 `memory/deployment.md`）。
+- 🚧 **剩余**：moderation 落地、契约同步扩量等，见 `memory/follow-ups/`。

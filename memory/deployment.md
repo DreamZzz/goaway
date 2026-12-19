@@ -30,9 +30,21 @@
 | `APP_PUSH_PROVIDER` | `apns`，topic `com.868299.goaway`，需 `APP_PUSH_APNS_KEY_P8/KEY_ID/TEAM_ID` |
 | `APP_ANALYTICS_PROVIDER` | 见 provider-matrix（umeng 服务端实现未落地，见 tech-debt） |
 | `APP_TAUNT_ENABLED` | 毒舌推送总开关 |
-| `SPRING_JPA_HIBERNATE_DDL_AUTO` | 当前 `update`；引入 Flyway 后收紧为 `validate`（见 tech-debt） |
+| `SPRING_JPA_HIBERNATE_DDL_AUTO` | `validate`（Flyway 落地后收紧；表结构变更一律走迁移文件） |
 
 完整清单与本地/生产对照见 `docs/provider-matrix.md` 与 `backend/DEPLOY_ECS.md`。
+
+## Schema 管理（Flyway）
+
+- 迁移文件：`backend/src/main/resources/db/migration/V{n}__*.sql`；`spring.flyway.enabled=true`、
+  `baseline-on-migrate=true`（均可 env 覆盖）。
+- **新环境**：只需建空库（`scripts/bootstrap.sh`），应用首次启动自动应用 `V1__baseline.sql`，无需手工建表。
+- **既有库**（生产 `goaway_db`）：首次启动时 `baseline-on-migrate` 将 `flyway_schema_history`
+  记为 version 1 BASELINE，不重跑 V1（2026-12-19 已实跑验证）。
+- 此后所有表结构变更必须新增 `V{n}__*.sql`，**禁止修改 V1**；`ddl-auto=validate` 会在启动时
+  拦截实体与 schema 的漂移。
+- `backend/sql/bootstrap.sql` 是 V1 baseline 的同构快照（供人工审阅 / 手工重建），
+  改迁移文件时必须同步更新它。
 
 ## 发布验收
 

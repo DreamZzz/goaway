@@ -14,8 +14,9 @@ goaway 仓库的遗留事项归口索引。派生源 what-to-eat 的历史 follo
 ## 当前状态快照（2026-12-19）
 
 - 产品主体 Phase 1~3 已落地：打卡 / 摸鱼 / 榜单 / 勋章 / AI 周报 / 毒鸡汤 / AI 对线 IM / APNs 推送 / 运营台。
-- S1 冲刺（文档事实化 + 部署链路恢复）进行中：AGENTS / api-contracts / deployment / provider-matrix / smoke / ops 资产已对齐 goaway。
-- 最大遗留：schema 无版本化管理（`bootstrap.sql` 仍是 meal 旧表 + `ddl-auto=update`）、moderation provider 死配置、契约同步只登记 User。
+- S1 冲刺（文档事实化 + 部署链路恢复）已完成；S2/C（schema baseline 重建 + Flyway）已完成：
+  `bootstrap.sql` 重写为 15 张 goaway 表、Flyway `V1__baseline.sql` 落地、`ddl-auto` 收紧为 `validate`（2026-12-19 双路径实跑验证）。
+- 剩余遗留：moderation provider 死配置、契约同步只登记 User、Umeng 服务端埋点未实现、SMS 无真实 provider。
 
 ## 规则
 
